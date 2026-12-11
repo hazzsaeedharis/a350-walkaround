@@ -9,18 +9,15 @@ export function flyingScene() {
   const ground = new T.Group();
   const ocean = new T.Mesh(
     new T.PlaneGeometry(150000, 150000),
-    new T.MeshBasicMaterial({ color: 0x152e41 }),
+    new T.MeshBasicMaterial({ color: 0x152e41, depthWrite: false }),
   );
   ocean.rotation.x = -Math.PI / 2;
+  // Draw water first so it never competes with the island at the same depth.
+  ocean.renderOrder = -1;
   ground.add(ocean);
   const island = new T.Mesh(
     new T.PlaneGeometry(70500, 42100),
-    new T.MeshBasicMaterial({
-      map,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -2,
-    }),
+    new T.MeshBasicMaterial({ map }),
   );
   island.rotation.x = -Math.PI / 2;
   ground.add(island);

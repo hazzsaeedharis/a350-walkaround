@@ -30,6 +30,8 @@ export function createViewer(
     powerPreference: "high-performance",
   });
   renderer.setClearColor(0, 0);
+  const gl = renderer.getContext();
+  const maxRenderSize: number = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.domElement.tabIndex = 0;
@@ -156,7 +158,8 @@ export function createViewer(
     selected = -1,
     reserve = -1,
     w = 0,
-    h = 0;
+    h = 0,
+    displayDensity = 0;
   let move:
     | {
         from: T.Vector3;
@@ -377,7 +380,7 @@ export function createViewer(
     }
 
     camera.far = value === "flight" ? 68000 : 2300;
-    camera.near = value === "parts" ? 0.008 : 0.25;
+    camera.near = value === "flight" ? 5 : value === "parts" ? 0.008 : 0.25;
     controls.minDistance = value === "parts" ? 0.08 : 3;
     controls.maxPolarAngle = value === "parts" ? Math.PI : Math.PI * 0.5;
     camera.updateProjectionMatrix();
@@ -403,7 +406,7 @@ export function createViewer(
   function render(now: number) {
     frame = 0;
     if (dead) return;
-    if (renderer.getPixelRatio() !== Math.min(window.devicePixelRatio, 2)) resize();
+    if (displayDensity !== window.devicePixelRatio) resize();
     if (homeMotion) {
       const { from, to, start } = homeMotion;
       const t = T.MathUtils.clamp((now - start) / 650, 0, 1);
@@ -522,12 +525,19 @@ export function createViewer(
     queue();
   }
   function resize() {
-    const panelWidth =
-      parseFloat(getComputedStyle(host).getPropertyValue("--reserve")) || 0;
     const nw = host.clientWidth,
-      nh = host.clientHeight,
-      ratio = Math.min(window.devicePixelRatio, 2);
+      nh = host.clientHeight;
     if (!nw || !nh) return;
+    displayDensity = window.devicePixelRatio;
+    // Keep ultrawide canvases full size while limiting GPU work to one 4K frame.
+    const ratio = Math.min(
+      displayDensity, 2, Math.sqrt((3840 * 2160) / (nw * nh)),
+      maxRenderSize / Math.max(nw, nh),
+    );
+    const panelWidth = Math.min(
+      parseFloat(getComputedStyle(host).getPropertyValue("--reserve")) || 0,
+      400 / nw,
+    );
     if (w !== nw || h !== nh || renderer.getPixelRatio() !== ratio) {
       renderer.setDrawingBufferSize(nw, nh, ratio);
       queue();
@@ -553,12 +563,8 @@ export function createViewer(
       !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
     )
       return;
+    if (mode === "flight") return;
     event.preventDefault();
-    if (mode === "flight" && flight) {
-      flight.keys.add(event.key.slice(5).toLowerCase());
-      queue();
-      return;
-    }
     move = undefined;
     const orbit = new T.Spherical().setFromVector3(
       camera.position.clone().sub(controls.target),
@@ -572,15 +578,11 @@ export function createViewer(
     controls.update();
     queue();
   });
-  renderer.domElement.addEventListener("keyup", (e) =>
-    flight?.keys.delete(e.key.slice(5).toLowerCase()),
-  );
   function clearFlight() {
     flight?.keys.clear();
     last = 0;
   }
   window.addEventListener("blur", clearFlight);
-  renderer.domElement.addEventListener("blur", clearFlight);
   let pressX = 0,
     pressY = 0;
   renderer.domElement.addEventListener("pointerdown", (e) => {
@@ -764,6 +766,7 @@ export function createViewer(
       atmosphere();
     },
     resize,
+    clearFlight,
     command(key: string, down: boolean) {
       if (flight) {
         if (down) flight.keys.add(key);

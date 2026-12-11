@@ -445,12 +445,6 @@ dialog {
 dialog::backdrop {
   background: #080b0ec7;
 }
-@media (min-width: 1650px) {
-  body {
-    max-width: 1920px;
-    margin: auto;
-  }
-}
 @media (max-width: 850px) {
   .hangar {
     grid-template-columns: 35% 65%;
@@ -911,6 +905,17 @@ dialog::backdrop {
 }
 .flight-hud {
   left: 65%;
+}
+@media (min-width: 1650px) {
+  .exhibit:not(.immersive) .hangar {
+    min-height: max(720px, 72svh);
+  }
+  .stage-bottom {
+    left: 422px;
+  }
+  .flight-hud {
+    left: calc(50% + 200px);
+  }
 }
 .immersive.panel-hidden .flight-hud {
   left: 50%;

@@ -4,9 +4,9 @@ import { chromium } from "playwright";
 const url = process.argv[2] ?? "http://127.0.0.1:4176/";
 const browser = await chromium.launch({ args: ["--enable-unsafe-swiftshader"] });
 try {
-  for (const [width, height] of [[320, 568], [568, 320], [844, 390], [768, 1024], [1366, 768], [2560, 1080]]) {
+  for (const [width, height] of [[320, 568], [568, 320], [844, 390], [768, 1024], [1366, 768], [2560, 1080], [3008, 1138]]) {
     const viewport = { width, height };
-    const page = await browser.newPage({ viewport, screen: viewport, reducedMotion: "reduce" });
+    const page = await browser.newPage({ viewport, screen: viewport, deviceScaleFactor: width === 3008 ? 2 : 1, reducedMotion: "reduce" });
     const button = (name) => page.getByRole("button", { name, exact: true });
     const faults = [];
     page.on("pageerror", (e) => faults.push(e.message));
@@ -32,6 +32,7 @@ try {
       await page.goto(url);
       await page.waitForFunction(() => !document.querySelector(".explosion-switch")?.disabled &&
         document.querySelector(".model-host canvas"));
+      assert.equal((await page.locator(".stage").boundingBox()).width, width, "The initial exhibit fills the browser width");
       await button("Enter fullscreen").click();
       const dialog = page.getByRole("dialog", { name: "A350 explorer" });
       await dialog.waitFor();
@@ -95,6 +96,35 @@ try {
       else await button("Exit fullscreen").click();
       await dialog.waitFor({ state: "hidden" });
       assert.ok(await button("Enter fullscreen").evaluate(e => e === document.activeElement));
+      if (width === 3008) {
+        await button("Free flight").click();
+        await button("Enter fullscreen").click();
+        await dialog.waitFor();
+        await page.waitForFunction(() => document.fullscreenElement && document.activeElement?.tagName === "CANVAS");
+        const pixels = await page.locator("canvas").evaluate(canvas => canvas.width * canvas.height);
+        assert.ok(pixels <= 3840 * 2160, "Large displays stay within the rendering budget");
+        const throttle = page.getByRole("slider", { name: "Throttle" });
+        await throttle.focus();
+        await page.keyboard.press("ArrowRight");
+        assert.equal(await throttle.inputValue(), "46");
+        await button("Hide controls").focus();
+        const startY = await page.evaluate(() => window.scrollY);
+        await page.keyboard.down("ArrowRight");
+        await page.keyboard.down("ArrowUp");
+        try {
+          await page.waitForFunction(() => {
+            const values = document.querySelectorAll(".flight-hud span");
+            return Number(values[1].textContent.replace(/\D/g, "")) > 5590 &&
+              Number(values[2].textContent.replace(/\D/g, "")) > 90;
+          });
+        } finally {
+          await page.keyboard.up("ArrowUp");
+          await page.keyboard.up("ArrowRight");
+        }
+        assert.equal(await page.evaluate(() => window.scrollY), startY);
+        await button("Exit fullscreen").click();
+        assert.equal((await page.locator(".stage").boundingBox()).width, width);
+      }
       assert.deepEqual(faults, []);
       console.log(`Passed fullscreen at ${width} × ${height}`);
     } finally {

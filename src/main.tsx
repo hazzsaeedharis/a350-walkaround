@@ -84,6 +84,7 @@ function App() {
       } catch {
         /* The viewport layout also works in embedded browsers. */
       }
+      if (mode === "flight") viewer.current?.focus();
     }
   }
   useEffect(() => {
@@ -236,6 +237,24 @@ function App() {
           role={fullscreen ? "dialog" : undefined}
           aria-modal={fullscreen || undefined}
           aria-label="A350 explorer"
+          onKeyDown={(e) => {
+            if (
+              mode !== "flight" || !e.key.startsWith("Arrow") ||
+              e.altKey || e.ctrlKey || e.metaKey || e.shiftKey ||
+              e.target instanceof HTMLInputElement
+            ) return;
+            e.preventDefault();
+            if (!paused && !hud.ended && !e.repeat)
+              viewer.current?.command(e.key.slice(5).toLowerCase(), true);
+          }}
+          onKeyUp={(e) => {
+            if (mode === "flight" && e.key.startsWith("Arrow"))
+              viewer.current?.command(e.key.slice(5).toLowerCase(), false);
+          }}
+          onBlur={(e) => {
+            if (mode === "flight" && !e.currentTarget.contains(e.relatedTarget))
+              viewer.current?.clearFlight();
+          }}
         >
           <nav className="modes" aria-label="Aircraft experience">
             {(
@@ -502,8 +521,8 @@ function App() {
                   </button>
                 </div>
                 <small>
-                  Simplified flight dynamics. Arrow keys work when the aircraft
-                  view has focus.
+                  Steer with the arrow keys. When the throttle is selected, the
+                  arrow keys adjust engine power.
                 </small>
               </div>
             ) : (
