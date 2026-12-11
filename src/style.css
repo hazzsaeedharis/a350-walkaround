@@ -892,6 +892,9 @@ dialog::backdrop {
 .immersive.panel-hidden .intro {
   display: none;
 }
+.immersive.panel-hidden :is(.stage-bottom, .pin, .flight-hud) {
+  display: none;
+}
 .immersive.panel-hidden .model-host {
   --reserve: 0;
 }

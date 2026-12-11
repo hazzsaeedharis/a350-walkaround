@@ -562,7 +562,7 @@ export function createViewer(
     });
   }
   new GLTFLoader().load(
-    import.meta.env.BASE_URL + "model/a350-900.glb",
+    import.meta.env.BASE_URL + "model/a350-900.glb?v=2",
     (gltf) => {
       if (dead) {
         clean(gltf.scene);
