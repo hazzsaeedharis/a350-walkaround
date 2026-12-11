@@ -6,7 +6,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { GroundedSkybox } from "three/addons/objects/GroundedSkybox.js";
 import { createApron } from "./apron";
 import { indexAssembly } from "./fragments";
-import { assemblies } from "./assemblies";
+import { assemblies, homeSeparation } from "./assemblies";
 import { flyingScene, instruments } from "./flight-scene";
 import { stops, type Point } from "./tour";
 
@@ -16,7 +16,12 @@ export function createViewer(
   pins: HTMLButtonElement[],
   ready: () => void,
   failed: () => void,
-  onPick: (key: string, piece: string, fragment: number) => void,
+  onPick: (
+    key: string,
+    piece: string,
+    fragment: number,
+    homeAmount?: number,
+  ) => void,
   onFlight: (data: ReturnType<typeof instruments>) => void,
 ) {
   const renderer = new T.WebGLRenderer({
@@ -175,13 +180,26 @@ export function createViewer(
     last = 0,
     lastHUD = 0;
   let parts: T.Object3D[] = [];
+  let homeAmount = 0,
+    homeZoom = 1;
+  const homeCenter = new T.Vector3(),
+    homePan = new T.Vector3();
+  const assembledTarget = new T.Vector3();
+  let assembledDistance = 1;
+  let homeDistance = 1;
+  let homeMotion: { from: number; to: number; start: number } | undefined;
   const geometry = new Map<T.Object3D, ReturnType<typeof indexAssembly>>();
   function layout() {
+    const home = homeSeparation(homeAmount);
     for (const part of parts) {
       const shown = mode === "parts" && (!isolation || part.name === isolation);
       geometry
         .get(part)!
-        .update(shown ? fine : 0, shown ? piece : "", shown ? fragment : 0);
+        .update(
+          shown ? fine : home.detail,
+          shown ? piece : "",
+          shown ? fragment : 0,
+        );
     }
     showParts();
   }
@@ -223,23 +241,75 @@ export function createViewer(
           mode === "flight" ? 0.000055 : 0.0025,
         )
       : null;
-    contact.visible = mode === "walk" && !onApron;
+    contact.visible = mode === "walk" && !homeAmount && !onApron;
     queue();
   }
   const headingDir = new T.Vector3(),
     chase = new T.Vector3();
   function showParts() {
+    let bottom = Infinity;
     for (const obj of parts) {
       const offset = assemblies[obj.name].offset;
       obj.position
         .fromArray(offset)
-        .multiplyScalar(mode === "parts" ? spread : 0);
+        .multiplyScalar(mode === "parts" ? spread : homeAmount);
       obj.visible =
         mode === "parts"
           ? !isolation || isolation === obj.name
           : !(mode === "flight" && obj.name === "gear");
+      if (homeAmount) {
+        for (const corner of geometry.get(obj)!.corners)
+          bottom = Math.min(bottom, corner.y + obj.position.y);
+      }
     }
+    const homeLift = Math.max(0, -4.9 - bottom);
+    if (homeLift) for (const obj of parts) obj.position.y += homeLift;
     aircraft?.updateMatrixWorld(true);
+  }
+
+  function applyHome(amount: number) {
+    const previous = homeAmount;
+    if (previous) {
+      homeZoom = camera.position.distanceTo(controls.target) / homeDistance;
+      homePan.copy(controls.target).sub(homeCenter);
+    } else {
+      homeZoom = 1;
+      homePan.set(0, 0, 0);
+      assembledTarget.copy(controls.target);
+      assembledDistance = camera.position.distanceTo(controls.target);
+    }
+    homeAmount = amount;
+    layout();
+    // Fit the displaced geometry while retaining orbit, pan and relative zoom.
+    const orbit = new T.Spherical().setFromVector3(
+      temp.copy(camera.position).sub(controls.target),
+    );
+    orbit.phi = T.MathUtils.clamp(
+      orbit.phi - (amount - previous) * 0.27,
+      0.02,
+      controls.maxPolarAngle,
+    );
+    camera.position.setFromSpherical(orbit).add(controls.target);
+    if (amount) fitParts(true);
+    else {
+      controls.target.copy(assembledTarget).add(homePan);
+      orbit.radius = assembledDistance * homeZoom;
+      camera.position.setFromSpherical(orbit).add(controls.target);
+      controls.update();
+    }
+    shadow.visible = !amount;
+    contact.visible = !amount && location === "hangar";
+    queue();
+  }
+  function explodeHome(value: number, animate = false) {
+    if (mode !== "walk") return;
+    homeMotion = undefined;
+    if (homeAmount === value) return;
+    move = undefined;
+    if (animate && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      homeMotion = { from: homeAmount, to: value, start: performance.now() };
+      queue();
+    } else applyHome(value);
   }
   function fitParts(keepAngle = false) {
     if (!aircraft) return;
@@ -260,7 +330,8 @@ export function createViewer(
     const right = new T.Vector3().crossVectors(camera.up, dir).normalize(),
       up = new T.Vector3().crossVectors(dir, right);
     const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
-    let distance = fragment ? 0.1 : piece ? 0.4 : isolation ? 2 : 12;
+    let distance =
+      mode === "walk" ? 12 : fragment ? 0.1 : piece ? 0.4 : isolation ? 2 : 12;
     for (const part of parts)
       if (part.visible)
         for (const v of geometry.get(part)!.corners) {
@@ -274,6 +345,12 @@ export function createViewer(
               ),
           );
         }
+    if (mode === "walk") {
+      homeCenter.copy(center);
+      homeDistance = distance;
+      center.add(homePan);
+      distance *= homeZoom;
+    }
     move = undefined;
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(dir, distance);
@@ -281,6 +358,7 @@ export function createViewer(
     queue();
   }
   function changeMode(value: typeof mode) {
+    explodeHome(0);
     mode = value;
 
     move = undefined;
@@ -324,6 +402,12 @@ export function createViewer(
   function render(now: number) {
     frame = 0;
     if (dead) return;
+    if (homeMotion) {
+      const { from, to, start } = homeMotion;
+      const t = T.MathUtils.clamp((now - start) / 650, 0, 1);
+      applyHome(t === 1 ? to : T.MathUtils.lerp(from, to, t * t * (3 - 2 * t)));
+      if (t === 1) homeMotion = undefined;
+    }
     if (mode === "flight" && flight && aircraft) {
       const dt = last ? (now - last) / 1000 : 0;
       last = now;
@@ -357,6 +441,7 @@ export function createViewer(
       // The stop list stays usable when a marker rotates behind the aircraft.
       let visible =
         mode === "walk" &&
+        !homeAmount &&
         !!aircraft &&
         (selected === -1 || selected === i) &&
         p.z < 1 &&
@@ -442,11 +527,16 @@ export function createViewer(
     w = nw;
     h = nh;
     reserve = panelWidth;
+    const previousAspect = camera.aspect;
     const inset = Math.round(w * reserve);
     camera.setViewOffset(w - inset, h, -inset, 0, w, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (mode === "parts") fitParts(true);
+    if (homeAmount) {
+      assembledDistance *=
+        Math.max(1, 1.3 / camera.aspect) / Math.max(1, 1.3 / previousAspect);
+      fitParts(true);
+    } else if (mode === "parts") fitParts(true);
     else if (mode === "walk") pose(selected, false);
     else queue();
   }
@@ -491,7 +581,7 @@ export function createViewer(
   });
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (
-      mode !== "parts" ||
+      (mode !== "parts" && !homeAmount) ||
       Math.hypot(e.clientX - pressX, e.clientY - pressY) > 5
     )
       return;
@@ -511,6 +601,10 @@ export function createViewer(
       let node: T.Object3D | null = hit.object;
       while (node && !parts.includes(node)) node = node.parent;
       if (node) {
+        if (homeAmount) {
+          onPick(node.name, "", 0, homeAmount);
+          return;
+        }
         let name = "",
           id = 0;
         if (
@@ -614,6 +708,7 @@ export function createViewer(
   return {
     pose,
     changeMode,
+    explodeHome,
     focus() {
       renderer.domElement.focus({ preventScroll: true });
     },

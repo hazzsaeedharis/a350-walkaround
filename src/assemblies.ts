@@ -1,5 +1,10 @@
 import type { Point } from "./tour";
 type Assembly = { label: string; note: string; offset: Point };
+// Give the assemblies a head start so small pieces separate in context.
+export function homeSeparation(amount: number) {
+  const spread = Math.max(0, Math.min(1, amount));
+  return { spread, detail: Math.max(0, (spread - 0.15) / 0.85) };
+}
 export function pieceLabel(id: string) {
   const label = id
     .replace(/^fan_eng\d$/, "Fan blades")

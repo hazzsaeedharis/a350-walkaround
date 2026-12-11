@@ -3,9 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { Vector3, PerspectiveCamera } from "three";
 import { stops } from "../src/tour.ts";
-import { assemblies } from "../src/assemblies.ts";
+import { assemblies, homeSeparation } from "../src/assemblies.ts";
 import { advanceFlight, initialFlight } from "../src/flight.ts";
 const read = (p) => readFileSync(new URL("../public/" + p, import.meta.url));
+test("the homepage reveal stages assemblies before fragments and restores both at zero", () => {
+  assert.deepEqual(homeSeparation(0), { spread: 0, detail: 0 });
+  assert.deepEqual(homeSeparation(0.1), { spread: 0.1, detail: 0 });
+  const midway = homeSeparation(0.5);
+  assert.ok(midway.detail > 0 && midway.detail < midway.spread);
+  assert.deepEqual(homeSeparation(1), { spread: 1, detail: 1 });
+});
 const raw = read("model/a350-900.glb"),
   n = raw.readUInt32LE(12),
   g = JSON.parse(raw.toString("utf8", 20, 20 + n)),

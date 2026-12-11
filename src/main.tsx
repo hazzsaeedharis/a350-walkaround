@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { stops, num, airbus, engineSource } from "./tour";
 import { describeFragment } from "./assemblies";
-import { assemblies, pieceLabel } from "./assemblies";
+import { assemblies, homeSeparation, pieceLabel } from "./assemblies";
 import type { createViewer } from "./viewer";
 import "./style.css";
 const img = (id: string) => import.meta.env.BASE_URL + "images/" + id + ".webp";
@@ -42,6 +42,7 @@ function App() {
     credits = useRef<HTMLDialogElement>(null),
     section = useRef<HTMLElement>(null);
   const [mode, setMode] = useState<"walk" | "parts" | "flight">("walk"),
+    [homePercent, setHomePercent] = useState(0),
     [spread, setSpread] = useState(0.65),
     [part, setPart] = useState(""),
     [piece, setPiece] = useState(""),
@@ -110,9 +111,14 @@ function App() {
     viewer.current?.resize();
   }, [fullscreen, panelHidden]);
   function switchMode(next: typeof mode) {
+    if (next === mode) return;
     setMode(next);
     viewer.current?.changeMode(next);
-    if (next === "parts") inspection(spread, part, piece, fragment);
+    if (next === "parts" && homePercent) {
+      const { spread, detail } = homeSeparation(homePercent / 100);
+      inspection(spread, "", "", 0, detail);
+    } else if (next === "parts") inspection(spread, part, piece, fragment);
+    setHomePercent(0);
     if (next === "flight") {
       setPaused(false);
       setThrottle(45);
@@ -129,6 +135,7 @@ function App() {
         viewer.current = null;
         setStatus("still");
         setMode("walk");
+        setHomePercent(0);
       }
     }
     import("./viewer")
@@ -141,7 +148,15 @@ function App() {
             if (mounted) setStatus("ready");
           },
           still,
-          (key, name, id) => {
+          (key, name, id, homeAmount) => {
+            if (homeAmount !== undefined) {
+              const { spread, detail } = homeSeparation(homeAmount);
+              setHomePercent(0);
+              setMode("parts");
+              viewer.current?.changeMode("parts");
+              inspection(spread, key, name, id, detail);
+              return;
+            }
             setPart(key);
             setPiece(name);
             setFragment(id);
@@ -159,6 +174,8 @@ function App() {
     };
   }, []);
   function choose(i: number, scroll = false) {
+    setHomePercent(0);
+    viewer.current?.explodeHome(0);
     if (mode !== "walk") switchMode("walk");
     selected.current = i;
     setActive(i);
@@ -172,6 +189,15 @@ function App() {
       });
       section.current?.focus({ preventScroll: true });
     }
+  }
+  function setHomeSeparation(percent: number, animate = false) {
+    if (active !== -1) {
+      selected.current = -1;
+      setActive(-1);
+      viewer.current?.pose(-1, false);
+    }
+    setHomePercent(percent);
+    viewer.current?.explodeHome(percent / 100, animate);
   }
   return (
     <>
@@ -215,7 +241,7 @@ function App() {
             {(
               [
                 ["walk", "Walkaround"],
-                ["parts", "Exploded view"],
+                ["parts", "Parts inspector"],
                 ["flight", "Free flight"],
               ] as const
             ).map(([id, name]) => (
@@ -258,7 +284,7 @@ function App() {
                   <span className="rule" />
                   Assembly inspection
                 </div>
-                <h1 className="feature-title">Exploded view</h1>
+                <h1 className="feature-title">Parts inspector</h1>
                 <p className="lede">
                   {part
                     ? assemblies[part].note
@@ -501,7 +527,9 @@ function App() {
                 <p className="lede">
                   {stop
                     ? stop.body
-                    : "Explore the A350-900 from nose to wingtip. Step onto the apron, pull apart the airframe, or fly over the Hawaiian coast."}
+                    : homePercent
+                      ? "Select a separated assembly to inspect its pieces, or move the slider to see how they fit together."
+                      : "Explore the A350-900 from nose to wingtip. Step onto the apron, pull apart the airframe, or fly over the Hawaiian coast."}
                 </p>
                 {stop ? (
                   <div className="tour-buttons">
@@ -614,17 +642,57 @@ function App() {
               </div>
               {mode !== "flight" && (
                 <div className="stage-bottom">
-                  <span className="gesture">
-                    {status === "ready" ? (
-                      <>
-                        <Move size={14} /> Drag to rotate
-                      </>
-                    ) : status === "still" ? (
-                      "Explore using the stops below"
-                    ) : (
-                      ""
-                    )}
-                  </span>
+                  {mode === "walk" && status !== "still" ? (
+                    <div
+                      className="home-explosion"
+                      role="group"
+                      aria-label="Aircraft assembly controls"
+                    >
+                      <button
+                        type="button"
+                        className="explosion-switch"
+                        role="switch"
+                        aria-checked={homePercent > 0}
+                        disabled={status !== "ready"}
+                        onClick={() =>
+                          setHomeSeparation(homePercent ? 0 : 100, true)
+                        }
+                      >
+                        <span className="switch-track" aria-hidden="true">
+                          <span />
+                        </span>
+                        Exploded view
+                      </button>
+                      <div className="home-range">
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={homePercent}
+                          aria-label="Aircraft separation"
+                          aria-valuetext={homePercent + "% separated"}
+                          disabled={status !== "ready"}
+                          onChange={(e) =>
+                            setHomeSeparation(Number(e.currentTarget.value))
+                          }
+                        />
+                        <output aria-hidden="true">{homePercent}%</output>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="gesture">
+                      {status === "ready" ? (
+                        <>
+                          <Move size={14} /> Drag to rotate
+                        </>
+                      ) : status === "still" ? (
+                        "Explore using the stops below"
+                      ) : (
+                        ""
+                      )}
+                    </span>
+                  )}
                   <div className="camera">
                     <button
                       aria-label="Zoom out"

@@ -1032,3 +1032,112 @@ dialog::backdrop {
     overflow-x: hidden;
   }
 }
+
+.home-explosion {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 3px 12px 3px 4px;
+  border: 1px solid #798992;
+  border-radius: 9px;
+  background: #10202af2;
+  color: #fff7eb;
+}
+.explosion-switch,
+.home-range {
+  display: flex;
+  align-items: center;
+}
+.explosion-switch {
+  gap: 8px;
+  padding: 7px;
+  min-height: 36px;
+  background: transparent;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 5px;
+}
+.switch-track {
+  display: flex;
+  align-items: center;
+  width: 31px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 14px;
+  background: #54636c;
+}
+.switch-track span {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fcf8f2;
+}
+.explosion-switch[aria-checked="true"] .switch-track {
+  background: var(--amber);
+}
+.explosion-switch[aria-checked="true"] .switch-track span {
+  transform: translateX(13px);
+  background: #282525;
+}
+.home-range {
+  gap: 7px;
+  border-left: 1px solid #50616a;
+  padding-left: 13px;
+}
+.home-range input {
+  width: clamp(64px, 7vw, 105px);
+  margin: 0;
+  height: 28px;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.home-range output {
+  min-width: 4ch;
+  font: 11px var(--mono);
+  text-align: right;
+  color: #f5d6a8;
+}
+.exhibit.mode-walk .stage-bottom {
+  gap: 8px;
+}
+@media (max-width: 760px) {
+  .home-explosion {
+    gap: 1px;
+    padding-right: 6px;
+  }
+  .home-range {
+    padding-left: 6px;
+    gap: 3px;
+  }
+  .home-range input {
+    width: 58px;
+  }
+  .home-range output {
+    font-size: 10px;
+  }
+  .exhibit.mode-walk .camera .overview {
+    font-size: 0;
+    gap: 0;
+    padding: 0 6px;
+  }
+}
+@media (max-width: 420px) {
+  .explosion-switch {
+    padding: 4px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .exhibit.mode-walk .camera button {
+    min-width: 31px;
+  }
+}
+@media (max-width: 335px) {
+  .home-range output {
+    display: none;
+  }
+  .home-range input {
+    width: 45px;
+  }
+}
