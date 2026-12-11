@@ -2,9 +2,13 @@
 
 [Open the exhibit](https://hazzsaeedharis.github.io/a350-walkaround/)
 
-Explore the Airbus A350 from four exterior viewpoints: the flight deck windows, curved wingtip, Rolls-Royce Trent XWB, and composite fuselage. Select a numbered marker or tour card, or choose **Start the walkaround**. **Overview** restores the whole aircraft. Drag or use the arrow keys on the focused aircraft to rotate. Scroll, pinch, or use the zoom buttons to change distance.
+Walk around a FlightGear Airbus A350-900 in a photographed hangar. The 4.9 MB aircraft contains 74,462 triangles from 137 original mesh objects and uses the F-WXWB exterior texture.
 
-The tour uses local assets, draws on demand, and respects reduced-motion preferences. Devices without WebGL 2 can follow the same tour with stills. This independent educational exhibit depicts the A350 family. The model publisher does not identify a specific variant.
+- **Walkaround:** four guided close-ups, free orbit, zoom and keyboard camera controls. Devices without WebGL 2 have an illustrated tour.
+- **Exploded view:** move the separation slider, click a visible assembly or choose it by name. Click again inside an isolated assembly or use the piece selector to frame a scissor link, wiper, spinner, spoiler or another individual modeled part. Reassemble restores the reference configuration. The 12 groups and the displacement paths are exhibit interpretations.
+- **Free flight:** enter an airborne chase view over a flat Landsat mosaic of the Molokaʻi area. Use arrow keys or on-screen controls for pitch and bank, adjust throttle, pause or restart. Speed, altitude and heading respond to a simplified coordinated-turn model. This sandbox does not reproduce Airbus flight laws, cockpit procedures, terrain elevation or landing performance.
+
+The static exhibit bundles its assets, renders the inspection views on demand, and skips camera transitions for reduced motion.
 
 ## Run locally
 
@@ -23,6 +27,8 @@ Run `npm run deploy` from the checked-out source on `main`. It runs the tests, b
 
 ## Credits
 
-The unmodified [A350 model by amvlab](https://github.com/amvlab/aircraft-models/tree/91d835e8e851b2317fe79af291c9fed6153fd525) and the exhibit’s five still renderings of it are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The original license is included beside the model. The stills use new camera angles, lighting and backgrounds.
+The aircraft source is the [FlightGear A350XWB project](https://github.com/FGMEMBERS/A350XWB/tree/04da937ab1ba0b07dabfd71d91aa33eb38316b90) by Sbyx, Jormappapa and contributors (2015, GPL v2 or later). The [editable source, textures and notices](public/model/flightgear-source.zip) and [license](public/model/FlightGear-COPYING.txt) accompany the converted model. To reproduce it, run `python3 scripts/prepare_aircraft.py` with NumPy installed. The conversion triangulates the AC3D mesh, converts its coordinate frame and UVs, reconstructs smooth normals, assigns material finishes, and groups faces for inspection. Stills are renderings of the converted model.
 
-Exhibit text draws on the [Airbus A350 family](https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft/a350-family), [Airbus on aerospace materials](https://www.airbus.com/en/newsroom/news/2016-10-advancing-aerospace-materials), and [Rolls-Royce on the Trent XWB](https://www.rolls-royce.com/media/press-releases/2018/04-02-2018-rr-trent-xwb-97-prepares-for-entry-into-service.aspx).
+The photographic environment uses [Hangar Interior by Poly Haven](https://polyhaven.com/a/hangar_interior) under CC0, with a bundled 1K HDR for lighting and a reduced-resolution photograph for the backdrop. The flight scenery is cropped, scaled and edge-blended from the [2023 NASA/USGS Landsat mosaic of Molokaʻi and Lānaʻi](https://science.nasa.gov/mission/landsat/landsat-images/).
+
+Aircraft reference: [Airbus family facts and figures](https://www.airbus.com/sites/default/files/2025-11/Airbus-A350-Family-Facts-and-Figures%20November%202025.pdf), [Airbus on aerospace materials](https://www.airbus.com/en/newsroom/news/2016-10-advancing-aerospace-materials), and [Rolls-Royce on the Trent XWB](https://www.rolls-royce.com/media/press-releases/2018/04-02-2018-rr-trent-xwb-97-prepares-for-entry-into-service.aspx).

@@ -578,3 +578,122 @@ dialog::backdrop {
   outline: 2px solid var(--amber);
   outline-offset: -3px;
 }
+.modes {
+  display: flex;
+  gap: 4px;
+  padding: 8px clamp(18px, 4.7vw, 85px);
+  border-bottom: 1px solid var(--line);
+  background: #121c20;
+}
+.modes button,
+.secondary,
+.steer button {
+  color: #d2dfdf;
+  background: #213137;
+  border: 1px solid #495a5f;
+  border-radius: 4px;
+  padding: 9px 13px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.modes button {
+  border-color: transparent;
+  background: transparent;
+}
+.modes button[aria-pressed="true"] {
+  color: #ffe0ac;
+  background: #354044;
+  border-color: #536063;
+}
+.modes button:hover:enabled,
+.secondary:hover,
+.steer button:hover {
+  background: #37464b;
+}
+.lab {
+  padding-block: 26px;
+  padding-right: 15px;
+}
+.lab label {
+  display: block;
+  color: #cad2d4;
+  font-size: 13px;
+  margin: 17px 0 11px;
+}
+.lab output {
+  float: right;
+  color: var(--amber);
+  font-family: var(--mono);
+}
+.lab select,
+.lab input {
+  width: 100%;
+  margin-top: 7px;
+  accent-color: var(--amber);
+}
+.lab select {
+  display: block;
+  padding: 9px;
+  border-radius: 4px;
+  background: #1f2c31;
+  color: #f9f5ef;
+  border: 1px solid #59686b;
+}
+.lab small {
+  display: block;
+  color: #b1c0c3;
+  line-height: 1.45;
+  margin-top: 12px;
+}
+.steer {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.steer button {
+  touch-action: none;
+  user-select: none;
+}
+.steer button:active {
+  background: #84653f;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 12px;
+}
+.flight-hud {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex;
+  gap: 14px;
+  padding: 10px 14px;
+  background: #142427e8;
+  border: 1px solid #849f9f80;
+  border-radius: 5px;
+  color: white;
+  font: 600 12px var(--mono);
+}
+.flight-hud b {
+  color: var(--amber);
+}
+.stage-top,
+.gesture {
+  background: #142026da;
+  border-radius: 4px;
+  padding: 5px 8px;
+  color: #eee;
+}
+.stage {
+  overflow: hidden;
+}
+.stage-top {
+  right: 18px;
+}
+.stage-bottom {
+  right: 18px;
+}

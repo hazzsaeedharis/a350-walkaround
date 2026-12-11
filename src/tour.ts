@@ -14,15 +14,13 @@ export const airbus =
   "https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft/a350-family";
 export const engineSource =
   "https://www.rolls-royce.com/media/press-releases/2018/04-02-2018-rr-trent-xwb-97-prepares-for-entry-into-service.aspx";
-export const modelSource =
-  "https://github.com/amvlab/aircraft-models/tree/91d835e8e851b2317fe79af291c9fed6153fd525";
 export const stops: Stop[] = [
   {
     id: "flight-deck",
     name: "Flight deck",
     title: "The flight deck windows",
     category: "Nose & glazing",
-    anchor: [30, 2.1, -1.7],
+    anchor: [30.58, 1.96, -1.46],
     target: [27, 1, 0],
     eye: [48, 7, -25],
     body: "Look just above the nose. The dark surround connects the flight deck windows into a single sweep, giving the A350 its recognizable mask. Rotate toward the side to see how the glass follows the curve of the fuselage.",
@@ -33,7 +31,7 @@ export const stops: Stop[] = [
     name: "Wingtip",
     title: "The curved wingtip",
     category: "Wing & aerodynamics",
-    anchor: [-14.1, 5, -33.7],
+    anchor: [-12.38, 4.95, -32.2],
     target: [-8, 2, -23],
     eye: [12, 11, -52],
     body: "Trace the wing outwards. It sweeps back, narrows, then curves upward at the tip. This shape helps reduce the drag associated with producing lift, especially valuable on a long flight.",
@@ -44,7 +42,7 @@ export const stops: Stop[] = [
     name: "Trent XWB",
     title: "The Trent XWB engine",
     category: "Propulsion",
-    anchor: [11.4, -1.5, -12.1],
+    anchor: [11.18, -1.44, -11.85],
     target: [8, -1.2, -10.7],
     eye: [29, 1.6, -21],
     body: "Look into the circular intake beneath the wing. Each Rolls-Royce Trent XWB has a front fan nearly three metres across. Most of the air it moves passes around the engine core to produce thrust.",
