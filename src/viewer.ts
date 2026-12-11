@@ -30,7 +30,6 @@ export function createViewer(
     powerPreference: "high-performance",
   });
   renderer.setClearColor(0, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.domElement.tabIndex = 0;
@@ -345,6 +344,8 @@ export function createViewer(
               ),
           );
         }
+    // Narrow views can need more clearance than the initial orbit limit.
+    controls.maxDistance = Math.max(controls.maxDistance, distance);
     if (mode === "walk") {
       homeCenter.copy(center);
       homeDistance = distance;
@@ -402,6 +403,7 @@ export function createViewer(
   function render(now: number) {
     frame = 0;
     if (dead) return;
+    if (renderer.getPixelRatio() !== Math.min(window.devicePixelRatio, 2)) resize();
     if (homeMotion) {
       const { from, to, start } = homeMotion;
       const t = T.MathUtils.clamp((now - start) / 650, 0, 1);
@@ -500,6 +502,7 @@ export function createViewer(
             ),
         );
       }
+      controls.maxDistance = Math.max(controls.maxDistance, distance);
       eye = dir.multiplyScalar(distance).add(target);
     }
     if (animated && !matchMedia("(prefers-reduced-motion: reduce)").matches)
@@ -522,8 +525,14 @@ export function createViewer(
     const panelWidth =
       parseFloat(getComputedStyle(host).getPropertyValue("--reserve")) || 0;
     const nw = host.clientWidth,
-      nh = host.clientHeight;
-    if (!nw || !nh || (w === nw && h === nh && reserve === panelWidth)) return;
+      nh = host.clientHeight,
+      ratio = Math.min(window.devicePixelRatio, 2);
+    if (!nw || !nh) return;
+    if (w !== nw || h !== nh || renderer.getPixelRatio() !== ratio) {
+      renderer.setDrawingBufferSize(nw, nh, ratio);
+      queue();
+    }
+    if (w === nw && h === nh && reserve === panelWidth) return;
     w = nw;
     h = nh;
     reserve = panelWidth;
@@ -531,7 +540,6 @@ export function createViewer(
     const inset = Math.round(w * reserve);
     camera.setViewOffset(w - inset, h, -inset, 0, w, h);
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
     if (homeAmount) {
       assembledDistance *=
         Math.max(1, 1.3 / camera.aspect) / Math.max(1, 1.3 / previousAspect);
@@ -635,7 +643,13 @@ export function createViewer(
   });
   const observer = new ResizeObserver(resize);
   observer.observe(host);
-  resize();
+  let resolution: MediaQueryList;
+  function watchResolution() {
+    resolution = matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    resolution.addEventListener("change", watchResolution, { once: true });
+    resize();
+  }
+  watchResolution();
   controls.addEventListener("change", queue);
   controls.addEventListener("start", () => {
     move = undefined;
@@ -795,6 +809,7 @@ export function createViewer(
       apron.dispose();
       cancelAnimationFrame(frame);
       observer.disconnect();
+      resolution.removeEventListener("change", watchResolution);
       renderer.domElement.removeEventListener("webglcontextlost", failed);
       controls.dispose();
       clean(scene);

@@ -25,6 +25,8 @@ Open the local address printed by Vite (normally http://127.0.0.1:5176/). Run `n
 
 ## Publishing
 
+With the production preview running, use `npx playwright install chromium` once and `npm run test:fullscreen` to check phone, tablet and desktop layouts. Pass the Pages address after `--` to run the same checks against a deployment.
+
 Run `npm run deploy` from the checked-out source on `main`. It runs the tests, builds the site, then publishes the resulting files to the `gh-pages` branch. In repository Settings → Pages, use **Deploy from a branch** and select **gh-pages / (root)**.
 
 ## Credits

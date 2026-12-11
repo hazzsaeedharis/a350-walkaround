@@ -885,9 +885,14 @@ dialog::backdrop {
   height: 100%;
   min-height: 0;
   overflow: auto;
+  pointer-events: auto;
+  overscroll-behavior: contain;
   justify-content: safe center;
   padding-block: 22px;
   scrollbar-width: thin;
+}
+.immersive .intro::before {
+  right: 0;
 }
 .immersive.panel-hidden .intro {
   display: none;
@@ -917,6 +922,9 @@ dialog::backdrop {
   }
   .model-host {
     --reserve: 0.32;
+  }
+  .stage-bottom {
+    left: calc(34% + 8px);
   }
   .modes {
     padding-inline: 22px;
@@ -1015,6 +1023,33 @@ dialog::backdrop {
 @media (max-height: 510px) and (min-width: 681px) {
   .immersive .lab {
     justify-content: flex-start;
+  }
+}
+@media (min-width: 568px) and (max-width: 680px) and (max-height: 450px) and (orientation: landscape) {
+  .immersive .hangar {
+    display: grid;
+    grid-template-columns: 30% minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .immersive .intro {
+    grid-area: 1 / 1;
+    height: 100%;
+    max-height: 100%;
+    padding: 12px;
+  }
+  .immersive .intro h1 {
+    font-size: 30px;
+  }
+  .immersive .intro .primary {
+    max-width: 100%;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+  .immersive .stage {
+    grid-area: 1 / 2;
+  }
+  .immersive.panel-hidden .stage {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 355px) {
