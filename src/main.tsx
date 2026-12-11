@@ -8,10 +8,21 @@ import {
   Minus,
   RotateCcw,
   BookOpen,
+  Maximize,
+  Minimize,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Layers3,
+  Plane,
+  Orbit,
+  Sun,
+  Warehouse,
+  ChevronRight,
   Move,
   X,
 } from "lucide-react";
 import { stops, num, airbus, engineSource } from "./tour";
+import { describeFragment } from "./assemblies";
 import { assemblies, pieceLabel } from "./assemblies";
 import type { createViewer } from "./viewer";
 import "./style.css";
@@ -19,6 +30,11 @@ const img = (id: string) => import.meta.env.BASE_URL + "images/" + id + ".webp";
 function App() {
   const [active, setActive] = useState(-1),
     [status, setStatus] = useState<"loading" | "ready" | "still">("loading");
+  const exhibit = useRef<HTMLDivElement>(null),
+    fullButton = useRef<HTMLButtonElement>(null);
+  const [fullscreen, setFullscreen] = useState(false),
+    [panelHidden, setPanelHidden] = useState(false),
+    [environment, setEnvironment] = useState<"apron" | "hangar">("apron");
   const host = useRef<HTMLDivElement>(null),
     pins = useRef<(HTMLButtonElement | null)[]>([]),
     viewer = useRef<ReturnType<typeof createViewer> | null>(null),
@@ -29,6 +45,8 @@ function App() {
     [spread, setSpread] = useState(0.65),
     [part, setPart] = useState(""),
     [piece, setPiece] = useState(""),
+    [fine, setFine] = useState(0),
+    [fragment, setFragment] = useState(0),
     [paused, setPaused] = useState(false),
     [throttle, setThrottle] = useState(45);
   const [hud, setHud] = useState({
@@ -37,16 +55,64 @@ function App() {
     heading: 90,
     ended: false,
   });
-  function inspection(amount: number, key: string, name = "") {
+  function inspection(
+    amount: number,
+    key: string,
+    name = "",
+    id = 0,
+    detail = fine,
+  ) {
     setSpread(amount);
+    setFine(detail);
     setPart(key);
     setPiece(name);
-    viewer.current?.parts(amount, key, name);
+    setFragment(id);
+    viewer.current?.inspect(key, name, id, amount, detail);
   }
+  async function toggleFullscreen() {
+    if (fullscreen) {
+      if (document.fullscreenElement)
+        await document.exitFullscreen().catch(() => {});
+      setFullscreen(false);
+      setPanelHidden(false);
+      fullButton.current?.focus();
+    } else {
+      setFullscreen(true);
+      try {
+        await exhibit.current?.requestFullscreen?.();
+      } catch {
+        /* The viewport layout also works in embedded browsers. */
+      }
+    }
+  }
+  useEffect(() => {
+    function changed() {
+      if (!document.fullscreenElement) {
+        setFullscreen(false);
+        setPanelHidden(false);
+        fullButton.current?.focus();
+      }
+    }
+    function key(e: KeyboardEvent) {
+      if (e.key === "Escape" && !document.fullscreenElement && fullscreen)
+        changed();
+    }
+    document.addEventListener("fullscreenchange", changed);
+    window.addEventListener("keydown", key);
+    if (fullscreen) document.body.classList.add("exhibit-open");
+    return () => {
+      document.body.classList.remove("exhibit-open");
+      document.removeEventListener("fullscreenchange", changed);
+      window.removeEventListener("keydown", key);
+    };
+  }, [fullscreen]);
+  useEffect(() => {
+    viewer.current?.resize();
+  }, [fullscreen, panelHidden]);
   function switchMode(next: typeof mode) {
     setMode(next);
     viewer.current?.changeMode(next);
-    if (next === "parts") inspection(spread, part, piece);
+    if (next === "parts") inspection(spread, part, piece, fragment);
     if (next === "flight") {
       setPaused(false);
       setThrottle(45);
@@ -54,6 +120,7 @@ function App() {
     }
   }
   const stop = stops[active];
+  const fragments = viewer.current?.fragments(part, piece) ?? [];
   useEffect(() => {
     let mounted = true;
     function still() {
@@ -74,10 +141,11 @@ function App() {
             if (mounted) setStatus("ready");
           },
           still,
-          (key, name) => {
+          (key, name, id) => {
             setPart(key);
             setPiece(name);
-            viewer.current?.isolate(key, name);
+            setFragment(id);
+            viewer.current?.inspect(key, name, id);
           },
           setHud,
         );
@@ -107,10 +175,10 @@ function App() {
   }
   return (
     <>
-      <a className="skip" href="#stops">
+      <a hidden={fullscreen} className="skip" href="#stops">
         Skip to tour stops
       </a>
-      <header>
+      <header inert={fullscreen}>
         <div className="brand">
           <svg aria-hidden="true" viewBox="0 0 40 40">
             <path
@@ -130,309 +198,468 @@ function App() {
         </button>
       </header>
       <main>
-        <nav className="modes" aria-label="Aircraft experience">
-          {(
-            [
-              ["walk", "Walkaround"],
-              ["parts", "Exploded view"],
-              ["flight", "Free flight"],
-            ] as const
-          ).map(([id, name]) => (
-            <button
-              key={id}
-              aria-pressed={mode === id}
-              disabled={id !== "walk" && status !== "ready"}
-              onClick={() => switchMode(id)}
-            >
-              {name}
-            </button>
-          ))}
-        </nav>
-        <section
-          className="hangar"
-          ref={section}
-          tabIndex={-1}
-          aria-label="Aircraft walkaround"
+        <div
+          ref={exhibit}
+          className={
+            "exhibit " +
+            (fullscreen ? "immersive " : "") +
+            (panelHidden ? "panel-hidden " : "") +
+            "mode-" +
+            mode
+          }
+          role={fullscreen ? "dialog" : undefined}
+          aria-modal={fullscreen || undefined}
+          aria-label="A350 explorer"
         >
-          {mode === "parts" ? (
-            <div className="intro lab">
-              <div className="kicker">
-                <span className="rule" />
-                Airframe assembly
-              </div>
-              <h1 className="feature-title">Exploded view</h1>
-              <p className="lede">
-                {part
-                  ? assemblies[part].note
-                  : "Pull the A350 apart to see its structure. Select any visible assembly to inspect it on its own."}
-              </p>
-              <label>
-                Separation <output>{Math.round(spread * 100)}%</output>
-                <input
-                  aria-label="Assembly separation"
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={Math.round(spread * 100)}
-                  onChange={(e) =>
-                    inspection(+e.target.value / 100, part, piece)
-                  }
-                />
-              </label>
-              <label>
-                Inspect assembly
-                <select
-                  value={part}
-                  onChange={(e) => inspection(spread, e.target.value)}
-                >
-                  <option value="">All 12 assemblies</option>
-                  {Object.entries(assemblies).map(([id, a]) => (
-                    <option key={id} value={id}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {part && (
+          <nav className="modes" aria-label="Aircraft experience">
+            {(
+              [
+                ["walk", "Walkaround"],
+                ["parts", "Exploded view"],
+                ["flight", "Free flight"],
+              ] as const
+            ).map(([id, name]) => (
+              <button
+                key={id}
+                aria-pressed={mode === id}
+                disabled={id !== "walk" && status !== "ready"}
+                onClick={() => switchMode(id)}
+              >
+                {id === "walk" ? (
+                  <Orbit size={16} />
+                ) : id === "parts" ? (
+                  <Layers3 size={16} />
+                ) : (
+                  <Plane size={16} />
+                )}
+                <span>{name}</span>
+              </button>
+            ))}
+            <button
+              ref={fullButton}
+              className="full-button"
+              aria-label={fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+              aria-pressed={fullscreen}
+              onClick={toggleFullscreen}
+            >
+              {fullscreen ? <Minimize size={17} /> : <Maximize size={17} />}
+              <span>{fullscreen ? "Exit fullscreen" : "Fullscreen"}</span>
+            </button>
+          </nav>
+          <section
+            className="hangar"
+            ref={section}
+            tabIndex={-1}
+            aria-label="Aircraft walkaround"
+          >
+            {mode === "parts" ? (
+              <div className="intro lab">
+                <div className="kicker">
+                  <span className="rule" />
+                  Assembly inspection
+                </div>
+                <h1 className="feature-title">Exploded view</h1>
+                <p className="lede">
+                  {part
+                    ? assemblies[part].note
+                    : "Separate the airframe, then spread the smaller pieces. Pick a surface to look inside its assembly."}
+                </p>
+                {part && (
+                  <div className="crumbs" aria-label="Inspection path">
+                    <button onClick={() => inspection(spread, "")}>A350</button>
+                    <ChevronRight size={12} />
+                    <button onClick={() => inspection(spread, part)}>
+                      {assemblies[part].label}
+                    </button>
+                    {piece && (
+                      <>
+                        <ChevronRight size={12} />
+                        <button onClick={() => inspection(spread, part, piece)}>
+                          {pieceLabel(piece)}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+                {!part && (
+                  <label>
+                    Assembly separation{" "}
+                    <output>{Math.round(spread * 100)}%</output>
+                    <input
+                      aria-label="Assembly separation"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={Math.round(spread * 100)}
+                      onChange={(e) =>
+                        inspection(+e.target.value / 100, part, piece, fragment)
+                      }
+                    />
+                  </label>
+                )}
+                {!fragment && (!piece || fragments.length > 1) && (
+                  <label>
+                    Fine separation <output>{Math.round(fine * 100)}%</output>
+                    <input
+                      aria-label="Fine separation"
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={Math.round(fine * 100)}
+                      onChange={(e) =>
+                        inspection(
+                          spread,
+                          part,
+                          piece,
+                          0,
+                          +e.target.value / 100,
+                        )
+                      }
+                    />
+                  </label>
+                )}
                 <label>
-                  Inspect modeled piece
+                  Inspect assembly
                   <select
-                    value={piece}
-                    onChange={(e) => inspection(spread, part, e.target.value)}
+                    value={part}
+                    onChange={(e) => inspection(spread, e.target.value)}
                   >
-                    <option value="">Entire assembly</option>
-                    {viewer.current?.objects(part).map((id) => (
+                    <option value="">All 12 assemblies</option>
+                    {Object.entries(assemblies).map(([id, a]) => (
                       <option key={id} value={id}>
-                        {pieceLabel(id)}
+                        {a.label}
                       </option>
                     ))}
                   </select>
                 </label>
-              )}
-              <button className="secondary" onClick={() => inspection(0, "")}>
-                Reassemble aircraft
-              </button>
-            </div>
-          ) : mode === "flight" ? (
-            <div className="intro lab">
-              <div className="kicker">
-                <span className="rule" />
-                Flight sandbox
-              </div>
-              <h1 className="feature-title">Free flight</h1>
-              <p className="lede">
-                Fly over Hawaiian island imagery. Hold the controls to climb,
-                descend or bank. Release to level out.
-              </p>
-              <label>
-                Throttle <output>{throttle}%</output>
-                <input
-                  aria-label="Throttle"
-                  type="range"
-                  min="0"
-                  max="100"
-                  value={throttle}
-                  onChange={(e) => {
-                    setThrottle(+e.target.value);
-                    viewer.current?.throttle(+e.target.value / 100);
-                  }}
-                />
-              </label>
-              <div className="steer">
-                {[
-                  ["up", "↑ Climb"],
-                  ["down", "↓ Descend"],
-                  ["left", "← Left bank"],
-                  ["right", "→ Right bank"],
-                ].map(([key, title]) => (
-                  <button
-                    key={key}
-                    disabled={paused || hud.ended}
-                    onPointerDown={(e) => {
-                      e.currentTarget.setPointerCapture(e.pointerId);
-                      viewer.current?.command(key, true);
-                    }}
-                    onLostPointerCapture={() =>
-                      viewer.current?.command(key, false)
-                    }
-                    onKeyDown={(e) => {
-                      if (["Enter", " "].includes(e.key)) {
-                        e.preventDefault();
-                        viewer.current?.command(key, true);
+                {part && (
+                  <label>
+                    Inspect modeled piece
+                    <select
+                      value={piece}
+                      onChange={(e) => inspection(spread, part, e.target.value)}
+                    >
+                      <option value="">Entire assembly</option>
+                      {viewer.current?.objects(part).map((id) => (
+                        <option key={id} value={id}>
+                          {pieceLabel(id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {piece && fragments.length > 1 && (
+                  <label>
+                    Inspect geometry
+                    <select
+                      value={fragment}
+                      onChange={(e) =>
+                        inspection(spread, part, piece, +e.target.value)
                       }
-                    }}
-                    onKeyUp={() => viewer.current?.command(key, false)}
-                    onBlur={() => viewer.current?.command(key, false)}
-                  >
-                    {title}
-                  </button>
-                ))}
-              </div>
-              <div className="actions">
-                <button
-                  className="secondary"
-                  disabled={hud.ended}
-                  onClick={() => {
-                    setPaused(!paused);
-                    viewer.current?.pause(!paused);
-                  }}
-                >
-                  {paused ? "Resume flight" : "Pause flight"}
-                </button>
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    setPaused(false);
-                    setThrottle(45);
-                    viewer.current?.restart();
-                  }}
-                >
-                  Restart
-                </button>
-              </div>
-              <small>
-                Simplified flight dynamics. Arrow keys work when the aircraft
-                view has focus.
-              </small>
-            </div>
-          ) : (
-            <div className="intro" aria-live="polite">
-              <div className="kicker">
-                <span className="rule" />
-                {stop
-                  ? "Walkaround / " + num(active) + " of 04"
-                  : "Aircraft walkaround"}
-              </div>
-              {stop ? (
-                <>
-                  <p className="aircraft-tag">Airbus A350</p>
-                  <h1 className="feature-title">{stop.title}</h1>
-                </>
-              ) : (
-                <h1>
-                  Airbus <span>A350</span>
-                </h1>
-              )}
-              <p className="lede">
-                {stop
-                  ? stop.body
-                  : "Walk around the A350-900, separate its assemblies, or fly it over the Hawaiian coast."}
-              </p>
-              {stop ? (
-                <div className="tour-buttons">
+                    >
+                      <option value="0">All {fragments.length} sections</option>
+                      {fragments.map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {describeFragment(piece, f.id)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {piece && (
+                  <small className="geometry-readout">
+                    {fragment
+                      ? describeFragment(piece, fragment)
+                      : pieceLabel(piece)}{" "}
+                    ·{" "}
+                    {fragments
+                      .filter((f) => !fragment || f.id === fragment)
+                      .reduce((n, f) => n + f.triangles, 0)
+                      .toLocaleString()}{" "}
+                    triangles
+                  </small>
+                )}
+                <div className="actions">
+                  {!part && (
+                    <button
+                      className="secondary demo"
+                      onClick={() =>
+                        inspection(spread, "fansL", "fan_eng1", 0, 1)
+                      }
+                    >
+                      Explore fan blades <ArrowUpRight size={13} />
+                    </button>
+                  )}
                   <button
-                    className="primary"
-                    onClick={() => choose(active === 3 ? -1 : active + 1)}
+                    className="secondary"
+                    onClick={() => inspection(0, "", "", 0, 0)}
                   >
-                    {active === 3 ? "Finish walkaround" : "Next stop"}
-                    <ArrowRight size={17} />
-                  </button>
-                  <button
-                    className="plain prev"
-                    onClick={() => choose(active - 1)}
-                    aria-label={
-                      active === 0 ? "Return to overview" : "Previous stop"
-                    }
-                  >
-                    <ArrowLeft size={17} />
+                    Reassemble aircraft
                   </button>
                 </div>
-              ) : (
-                <button className="primary" onClick={() => choose(0)}>
-                  Start the walkaround <ArrowRight size={17} />
-                </button>
-              )}
-            </div>
-          )}
-          <div className="stage">
-            {mode === "flight" && (
-              <div className="flight-hud">
-                <span>{hud.knots} kt</span>
-                <span>{hud.feet.toLocaleString()} ft</span>
-                <span>HDG {String(hud.heading).padStart(3, "0")}°</span>
-                {(paused || hud.ended) && (
-                  <b>{hud.ended ? "Flight ended" : "Paused"}</b>
+              </div>
+            ) : mode === "flight" ? (
+              <div className="intro lab">
+                <div className="kicker">
+                  <span className="rule" />
+                  Flight / Chase camera
+                </div>
+                <h1 className="feature-title">Free flight</h1>
+                <p className="lede">
+                  Fly over Hawaiian island imagery. Hold the controls to climb,
+                  descend or bank. Release to level out.
+                </p>
+                <label>
+                  Throttle <output>{throttle}%</output>
+                  <input
+                    aria-label="Throttle"
+                    type="range"
+                    min="0"
+                    max="100"
+                    value={throttle}
+                    onChange={(e) => {
+                      setThrottle(+e.target.value);
+                      viewer.current?.throttle(+e.target.value / 100);
+                    }}
+                  />
+                </label>
+                <div className="steer">
+                  {[
+                    ["up", "↑ Climb"],
+                    ["down", "↓ Descend"],
+                    ["left", "← Left bank"],
+                    ["right", "→ Right bank"],
+                  ].map(([key, title]) => (
+                    <button
+                      key={key}
+                      disabled={paused || hud.ended}
+                      onPointerDown={(e) => {
+                        e.currentTarget.setPointerCapture(e.pointerId);
+                        viewer.current?.command(key, true);
+                      }}
+                      onLostPointerCapture={() =>
+                        viewer.current?.command(key, false)
+                      }
+                      onKeyDown={(e) => {
+                        if (["Enter", " "].includes(e.key)) {
+                          e.preventDefault();
+                          viewer.current?.command(key, true);
+                        }
+                      }}
+                      onKeyUp={() => viewer.current?.command(key, false)}
+                      onBlur={() => viewer.current?.command(key, false)}
+                    >
+                      {title}
+                    </button>
+                  ))}
+                </div>
+                <div className="actions">
+                  <button
+                    className="secondary"
+                    disabled={hud.ended}
+                    onClick={() => {
+                      setPaused(!paused);
+                      viewer.current?.pause(!paused);
+                    }}
+                  >
+                    {paused ? "Resume flight" : "Pause flight"}
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setPaused(false);
+                      setThrottle(45);
+                      viewer.current?.restart();
+                    }}
+                  >
+                    Restart
+                  </button>
+                </div>
+                <small>
+                  Simplified flight dynamics. Arrow keys work when the aircraft
+                  view has focus.
+                </small>
+              </div>
+            ) : (
+              <div className="intro" aria-live="polite">
+                <div className="kicker">
+                  <span className="rule" />
+                  {stop
+                    ? "Walkaround / " + num(active) + " of 04"
+                    : "Airbus A350-900 / XWB"}
+                </div>
+                {stop ? (
+                  <>
+                    <p className="aircraft-tag">Airbus A350</p>
+                    <h1 className="feature-title">{stop.title}</h1>
+                  </>
+                ) : (
+                  <h1>
+                    Airbus <span>A350</span>
+                  </h1>
+                )}
+                <p className="lede">
+                  {stop
+                    ? stop.body
+                    : "Explore the A350-900 from nose to wingtip. Step onto the apron, pull apart the airframe, or fly over the Hawaiian coast."}
+                </p>
+                {stop ? (
+                  <div className="tour-buttons">
+                    <button
+                      className="primary"
+                      onClick={() => choose(active === 3 ? -1 : active + 1)}
+                    >
+                      {active === 3 ? "Finish walkaround" : "Next stop"}
+                      <ArrowRight size={17} />
+                    </button>
+                    <button
+                      className="plain prev"
+                      onClick={() => choose(active - 1)}
+                      aria-label={
+                        active === 0 ? "Return to overview" : "Previous stop"
+                      }
+                    >
+                      <ArrowLeft size={17} />
+                    </button>
+                  </div>
+                ) : (
+                  <button className="primary" onClick={() => choose(0)}>
+                    Start the walkaround <ArrowRight size={17} />
+                  </button>
                 )}
               </div>
             )}
-            <div className="stage-top">
-              <span className="lamp" />
-              {status === "ready"
-                ? "Interactive 3D"
-                : status === "loading"
-                  ? "Loading 3D"
-                  : "Still view"}
-            </div>
-            <div className="model-host" ref={host}>
-              {status !== "ready" && (
-                <img
-                  className="poster"
-                  src={img(stop?.id || "overview")}
-                  alt={
-                    stop
-                      ? stop.title
-                      : "A three-quarter view of the pearl-white Airbus A350"
-                  }
-                />
-              )}
-              {stops.map((s, i) => (
-                <button
-                  key={s.id}
-                  hidden
-                  className="pin"
-                  aria-label={"Inspect " + s.name}
-                  tabIndex={-1}
-                  ref={(el) => {
-                    pins.current[i] = el;
-                  }}
-                  onClick={() => choose(i)}
-                >
-                  {num(i)}
-                </button>
-              ))}
-            </div>
-            {mode !== "flight" && (
-              <div className="stage-bottom">
-                <span className="gesture">
-                  {status === "ready" ? (
-                    <>
-                      <Move size={14} /> Drag to rotate
-                    </>
-                  ) : status === "still" ? (
-                    "Explore using the stops below"
-                  ) : (
-                    ""
-                  )}
-                </span>
-                <div className="camera">
+            <div className="stage">
+              <div className="scene-tools">
+                {fullscreen && (
                   <button
-                    aria-label="Zoom out"
-                    disabled={status !== "ready"}
-                    onClick={() => viewer.current?.zoom(1.18)}
+                    aria-pressed={!panelHidden}
+                    onClick={() => setPanelHidden(!panelHidden)}
                   >
-                    <Minus size={16} />
+                    {panelHidden ? (
+                      <PanelLeftOpen size={15} />
+                    ) : (
+                      <PanelLeftClose size={15} />
+                    )}{" "}
+                    {panelHidden ? "Show controls" : "Hide controls"}
                   </button>
+                )}
+                {mode === "walk" && status === "ready" && (
                   <button
-                    aria-label="Zoom in"
-                    disabled={status !== "ready"}
-                    onClick={() => viewer.current?.zoom(1 / 1.18)}
+                    onClick={() => {
+                      const next = environment === "apron" ? "hangar" : "apron";
+                      setEnvironment(next);
+                      viewer.current?.environment(next);
+                    }}
                   >
-                    <Plus size={16} />
+                    {environment === "apron" ? (
+                      <Warehouse size={15} />
+                    ) : (
+                      <Sun size={15} />
+                    )}{" "}
+                    {environment === "apron" ? "Enter hangar" : "Sunset apron"}
                   </button>
-                  <button
-                    className="overview"
-                    onClick={() =>
-                      mode === "parts" ? inspection(spread, "") : choose(-1)
-                    }
-                  >
-                    <RotateCcw size={14} /> Overview
-                  </button>
-                </div>
+                )}
               </div>
-            )}
-          </div>
-        </section>
-        <section className="catalog" id="stops" aria-labelledby="stops-title">
+              {mode === "flight" && (
+                <div className="flight-hud">
+                  <span>{hud.knots} kt</span>
+                  <span>{hud.feet.toLocaleString()} ft</span>
+                  <span>HDG {String(hud.heading).padStart(3, "0")}°</span>
+                  {(paused || hud.ended) && (
+                    <b>{hud.ended ? "Flight ended" : "Paused"}</b>
+                  )}
+                </div>
+              )}
+              <div
+                role="status"
+                className={
+                  "stage-top " + (status !== "ready" ? "loading-state" : "")
+                }
+              >
+                <span className="lamp" />
+                {status === "ready"
+                  ? "Interactive 3D"
+                  : status === "loading"
+                    ? "Loading 3D"
+                    : "Still view"}
+              </div>
+              <div className="model-host" ref={host}>
+                {status !== "ready" && (
+                  <img
+                    className="poster"
+                    src={img(stop?.id || "overview")}
+                    alt={
+                      stop
+                        ? stop.title
+                        : "A three-quarter view of the pearl-white Airbus A350"
+                    }
+                  />
+                )}
+                {stops.map((s, i) => (
+                  <button
+                    key={s.id}
+                    hidden
+                    className="pin"
+                    aria-label={"Inspect " + s.name}
+                    tabIndex={-1}
+                    ref={(el) => {
+                      pins.current[i] = el;
+                    }}
+                    onClick={() => choose(i)}
+                  >
+                    {num(i)}
+                  </button>
+                ))}
+              </div>
+              {mode !== "flight" && (
+                <div className="stage-bottom">
+                  <span className="gesture">
+                    {status === "ready" ? (
+                      <>
+                        <Move size={14} /> Drag to rotate
+                      </>
+                    ) : status === "still" ? (
+                      "Explore using the stops below"
+                    ) : (
+                      ""
+                    )}
+                  </span>
+                  <div className="camera">
+                    <button
+                      aria-label="Zoom out"
+                      disabled={status !== "ready"}
+                      onClick={() => viewer.current?.zoom(1.18)}
+                    >
+                      <Minus size={16} />
+                    </button>
+                    <button
+                      aria-label="Zoom in"
+                      disabled={status !== "ready"}
+                      onClick={() => viewer.current?.zoom(1 / 1.18)}
+                    >
+                      <Plus size={16} />
+                    </button>
+                    <button
+                      className="overview"
+                      onClick={() =>
+                        mode === "parts" ? inspection(spread, "") : choose(-1)
+                      }
+                    >
+                      <RotateCcw size={14} /> Overview
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+        <section
+          inert={fullscreen}
+          className="catalog"
+          id="stops"
+          aria-labelledby="stops-title"
+        >
           <div className="section-title">
             <h2 id="stops-title">Tour stops</h2>
             <span>Choose a feature</span>
@@ -461,7 +688,7 @@ function App() {
           </div>
         </section>
       </main>
-      <footer>
+      <footer inert={fullscreen}>
         <span>PDM Aviation</span>
         <button onClick={() => credits.current?.showModal()}>
           Sources &amp; model credits <ArrowUpRight size={13} />
@@ -495,9 +722,10 @@ function App() {
           <h3>Geometry &amp; lighting</h3>
           <p>
             The interactive A350-900 has 74,462 triangles from 137 source
-            objects, arranged into 12 inspection groups. Separation is
-            illustrative. Free flight uses simplified speed, pitch and bank
-            response.
+            objects, arranged into 12 assemblies. Fine separation exposes 823
+            connected exterior mesh sections. Some are single surfaces.
+            Separation is illustrative. Free flight uses simplified speed, pitch
+            and bank response.
           </p>
           <a href="https://github.com/FGMEMBERS/A350XWB/tree/04da937ab1ba0b07dabfd71d91aa33eb38316b90">
             FlightGear A350XWB · Sbyx, Jormappapa and contributors ↗
@@ -508,6 +736,12 @@ function App() {
           <a href="model/FlightGear-COPYING.txt">Aircraft license</a>
           <a href="https://polyhaven.com/a/hangar_interior">
             Hangar Interior · Poly Haven (CC0) ↗
+          </a>
+          <a href="https://polyhaven.com/a/industrial_sunset_puresky">
+            Sunset sky · Sergej Majboroda and Jarod Guest (CC0) ↗
+          </a>
+          <a href="https://polyhaven.com/a/clean_asphalt">
+            Airfield surface · Clean Asphalt, Poly Haven (CC0) ↗
           </a>
           <p>
             A350-900 reference dimensions: 66.80 m long, with a 64.75 m

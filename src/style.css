@@ -697,3 +697,335 @@ dialog::backdrop {
 .stage-bottom {
   right: 18px;
 }
+
+/* The stage occupies the whole exhibit. Its camera reserves the drawer's space. */
+:root {
+  --amber: #f6bd79;
+  --mono: "SFMono-Regular", Consolas, monospace;
+}
+.exhibit {
+  position: relative;
+  background: #0d141b;
+}
+.modes {
+  align-items: center;
+  gap: 4px;
+  padding-block: 9px;
+  background: #0d1419;
+}
+.modes button,
+.scene-tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.modes button {
+  min-height: 36px;
+  border-radius: 20px;
+  padding: 8px 15px;
+}
+.modes button[aria-pressed="true"] {
+  background: #354148;
+  color: #ffdead;
+  border-color: #637479;
+}
+.modes .full-button {
+  margin-left: auto;
+  background: #202d35;
+  border: 1px solid #576771;
+  color: white;
+}
+.hangar {
+  display: block;
+  min-height: clamp(515px, 44vw, 720px);
+  background: radial-gradient(
+    ellipse at 68% 32%,
+    #40535b,
+    #24333b 44%,
+    #101a23 78%
+  );
+}
+.stage {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.model-host {
+  --reserve: 0.28;
+}
+.intro {
+  position: relative;
+  width: clamp(265px, 29%, 400px);
+  min-height: inherit;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 34px 18px 40px clamp(22px, 3.8vw, 68px);
+  z-index: 2;
+}
+.intro::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 -40% 0 0;
+  background: linear-gradient(
+    90deg,
+    rgba(8, 16, 24, 0.97) 0%,
+    rgba(12, 21, 30, 0.88) 45%,
+    rgba(13, 22, 32, 0.65) 69%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+.intro :is(button, input, select, label, .crumbs) {
+  pointer-events: auto;
+}
+.intro .lede {
+  color: #dae2e4;
+}
+.lab {
+  align-items: stretch;
+}
+.lab label {
+  margin: 9px 0 6px;
+}
+.lab .lede {
+  font-size: 14px;
+}
+.lab .geometry-readout {
+  font: 11px/1.5 var(--mono);
+  letter-spacing: 0.015em;
+  color: #e4c399;
+  margin: 5px 0;
+}
+.lab .actions {
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.secondary.demo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: #e8bc83;
+  border-color: #e8bc83;
+  color: #1c2429;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 12px 0 4px;
+  color: #dfbb83;
+}
+.crumbs button {
+  padding: 2px 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.crumbs button:hover {
+  text-decoration: underline;
+}
+.stage-bottom {
+  left: 32%;
+  right: 22px;
+}
+.stage-top {
+  display: none;
+}
+.scene-tools {
+  position: absolute;
+  z-index: 4;
+  right: 22px;
+  top: 17px;
+  display: flex;
+  gap: 6px;
+}
+.scene-tools button {
+  min-height: 34px;
+  background: #15202bda;
+  color: #fff4e3;
+  border: 1px solid #8e9ba780;
+  border-radius: 18px;
+  padding: 6px 12px;
+  font-size: 12px;
+  backdrop-filter: blur(8px);
+}
+.scene-tools button:hover {
+  background: #35444b;
+}
+.exhibit-open {
+  overflow: hidden;
+}
+.exhibit.immersive,
+.exhibit:fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  width: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+.immersive .modes {
+  flex: none;
+  padding-inline: clamp(12px, 2.4vw, 36px);
+}
+.immersive .hangar {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.immersive .intro {
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  justify-content: safe center;
+  padding-block: 22px;
+  scrollbar-width: thin;
+}
+.immersive.panel-hidden .intro {
+  display: none;
+}
+.immersive.panel-hidden .model-host {
+  --reserve: 0;
+}
+.immersive.panel-hidden .stage-bottom {
+  left: 22px;
+}
+.immersive .scene-tools {
+  top: 14px;
+}
+.flight-hud {
+  left: 65%;
+}
+.immersive.panel-hidden .flight-hud {
+  left: 50%;
+}
+@media (min-width: 681px) and (max-width: 950px) {
+  .intro {
+    width: 34%;
+    padding-left: 22px;
+  }
+  .model-host {
+    --reserve: 0.32;
+  }
+  .modes {
+    padding-inline: 22px;
+  }
+}
+@media (max-width: 680px) {
+  .modes {
+    padding: 6px 8px;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .modes button {
+    padding: 7px 8px;
+    font-size: 12px;
+    gap: 5px;
+  }
+  .modes .full-button {
+    margin-left: 2px;
+    padding: 7px 9px;
+  }
+  .modes .full-button span {
+    display: none;
+  }
+  .hangar {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .model-host {
+    --reserve: 0;
+  }
+  .stage {
+    position: relative;
+    inset: auto;
+    height: clamp(290px, 84vw, 420px);
+    flex: none;
+  }
+  .intro {
+    min-height: 0;
+    width: 100%;
+    padding: 20px 21px 23px;
+    background: #17242c;
+  }
+  .intro::before {
+    display: none;
+  }
+  .stage-bottom {
+    left: 12px;
+    right: 12px;
+    bottom: 10px;
+  }
+  .scene-tools {
+    right: 12px;
+    top: 11px;
+  }
+  .scene-tools button {
+    min-height: 32px;
+    font-size: 11px;
+  }
+  .flight-hud {
+    left: 50%;
+  }
+  .immersive .hangar {
+    display: flex;
+  }
+  .immersive .stage {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+  .immersive .intro {
+    flex: none;
+    height: auto;
+    max-height: 43%;
+    width: 100%;
+    padding: 13px 18px 14px;
+    display: block;
+  }
+  .immersive .intro .feature-title {
+    font-size: 25px;
+    margin: 6px 0;
+  }
+  .immersive .intro .lede {
+    font-size: 13px;
+  }
+  .immersive .intro .kicker {
+    display: none;
+  }
+  .immersive .intro label {
+    font-size: 12px;
+  }
+  .immersive.panel-hidden .stage-bottom {
+    left: 12px;
+  }
+}
+@media (max-height: 510px) and (min-width: 681px) {
+  .immersive .lab {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 355px) {
+  .modes button:not(.full-button) svg {
+    display: none;
+  }
+}
+.stage-top.loading-state {
+  display: flex;
+  top: 15px;
+  right: 18px;
+}
+@media (min-width: 681px) {
+  .immersive .intro {
+    overflow-x: hidden;
+  }
+}

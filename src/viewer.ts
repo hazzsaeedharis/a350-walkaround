@@ -4,6 +4,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { GroundedSkybox } from "three/addons/objects/GroundedSkybox.js";
+import { createApron } from "./apron";
+import { indexAssembly } from "./fragments";
 import { assemblies } from "./assemblies";
 import { flyingScene, instruments } from "./flight-scene";
 import { stops, type Point } from "./tour";
@@ -14,16 +16,16 @@ export function createViewer(
   pins: HTMLButtonElement[],
   ready: () => void,
   failed: () => void,
-  onPick: (key: string, piece: string) => void,
+  onPick: (key: string, piece: string, fragment: number) => void,
   onFlight: (data: ReturnType<typeof instruments>) => void,
 ) {
   const renderer = new T.WebGLRenderer({
     alpha: true,
     antialias: true,
-    powerPreference: "low-power",
+    powerPreference: "high-performance",
   });
   renderer.setClearColor(0, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.domElement.tabIndex = 0;
@@ -34,7 +36,7 @@ export function createViewer(
   );
   host.prepend(renderer.domElement);
   const scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(33, 1, 0.25, 850);
+    camera = new T.PerspectiveCamera(33, 1, 0.25, 2300);
   const pmrem = new T.PMREMGenerator(renderer),
     room = new RoomEnvironment(),
     env = pmrem.fromScene(room, 0.05);
@@ -43,54 +45,61 @@ export function createViewer(
   let disposedHDR = false,
     hdr: T.DataTexture | undefined,
     panorama: GroundedSkybox | undefined;
-  new HDRLoader().load(
-    import.meta.env.BASE_URL + "environment/hangar.hdr",
-    (texture) => {
-      if (disposedHDR) {
-        texture.dispose();
-        return;
-      }
-      hdr = texture;
-      hdr.mapping = T.EquirectangularReflectionMapping;
-      scene.environment = hdr;
-      queue();
-    },
-    undefined,
-    () => {},
-  );
-  new T.TextureLoader().load(
-    import.meta.env.BASE_URL + "environment/hangar.webp",
-    (texture) => {
-      if (disposedHDR) {
-        texture.dispose();
-        return;
-      }
-      texture.colorSpace = T.SRGBColorSpace;
-      scene.environmentRotation.y = 1.85;
-      panorama = new GroundedSkybox(texture, 17, 245, 48);
-      panorama.position.y = 12;
-      panorama.rotation.y = 1.85;
-      panorama.material.color.setScalar(0.52);
-      scene.add(panorama);
-      panorama.visible = mode === "walk";
-      queue();
-    },
-    undefined,
-    () => {},
-  );
+  let hangarRequested = false;
+  let location: "apron" | "hangar" = "apron";
+  const apron = createApron(renderer, () => {
+    if (!dead) atmosphere();
+  });
+  scene.add(apron.group);
+  function loadHangar() {
+    new HDRLoader().load(
+      import.meta.env.BASE_URL + "environment/hangar.hdr",
+      (texture) => {
+        if (disposedHDR) {
+          texture.dispose();
+          return;
+        }
+        hdr = texture;
+        hdr.mapping = T.EquirectangularReflectionMapping;
+        atmosphere();
+      },
+      undefined,
+      () => {},
+    );
+    new T.TextureLoader().load(
+      import.meta.env.BASE_URL + "environment/hangar.webp",
+      (texture) => {
+        if (disposedHDR) {
+          texture.dispose();
+          return;
+        }
+        texture.colorSpace = T.SRGBColorSpace;
+
+        panorama = new GroundedSkybox(texture, 17, 245, 48);
+        panorama.position.y = 12;
+        panorama.rotation.y = 1.85;
+        panorama.material.color.setScalar(0.52);
+        scene.add(panorama);
+        atmosphere();
+      },
+      undefined,
+      () => {},
+    );
+  }
   pmrem.dispose();
   room.dispose();
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enablePan = false;
+  controls.enablePan = true;
   controls.minDistance = 3;
   controls.maxDistance = 225;
-  controls.maxPolarAngle = Math.PI * 0.57;
-  const light = new T.DirectionalLight(0xffedda, 1.65);
+  controls.maxPolarAngle = Math.PI * 0.5;
+  const light = new T.DirectionalLight(0xffdfae, 2.25);
   light.position.set(45, 80, -30);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   light.castShadow = true;
-  light.shadow.mapSize.set(1024, 1024);
+  const shadowSize = matchMedia("(max-width: 680px)").matches ? 1024 : 2048;
+  light.shadow.mapSize.set(shadowSize, shadowSize);
   Object.assign(light.shadow.camera, {
     left: -43,
     right: 43,
@@ -117,7 +126,7 @@ export function createViewer(
   const grid = new T.GridHelper(180, 30, 0x6d7978, 0x4e5e62);
   grid.material.transparent = true;
   grid.material.opacity = 0.13;
-  grid.position.y = -4.9;
+  grid.position.y = -20;
   scene.add(grid);
   const shadowCanvas = document.createElement("canvas");
   shadowCanvas.width = shadowCanvas.height = 128;
@@ -135,12 +144,13 @@ export function createViewer(
   });
   const shadow = new T.Mesh(new T.PlaneGeometry(89, 52), shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = -4.8;
+  shadow.position.y = -4.88;
   scene.add(shadow);
   let frame = 0,
     dead = false,
     aircraft: T.Object3D | undefined,
     selected = -1,
+    reserve = -1,
     w = 0,
     h = 0;
   let move:
@@ -159,45 +169,63 @@ export function createViewer(
     spread = 0,
     isolation = "",
     piece = "",
+    fragment = 0,
+    fine = 0,
     flight: ReturnType<typeof flyingScene> | undefined,
     last = 0,
     lastHUD = 0;
   let parts: T.Object3D[] = [];
-  const partPoints = new Map<T.Object3D, T.Vector3[]>();
-  const pieceCorners: T.Vector3[] = [];
-
-  function selectPiece(name: string) {
-    piece = name;
-    pieceCorners.length = 0;
-    const box = new T.Box3();
+  const geometry = new Map<T.Object3D, ReturnType<typeof indexAssembly>>();
+  function layout() {
     for (const part of parts) {
-      part.traverse((child) => {
-        if (!(child instanceof T.Mesh)) return;
-        const geo = child.geometry;
-        if (!piece || mode !== "parts" || part.name !== isolation) {
-          geo.setDrawRange(0, Infinity);
-          return;
-        }
-        const [start, count] = geo.userData.sourceRanges[piece] ?? [0, 0];
-        geo.setDrawRange(start, count);
-        for (let i = start; i < start + count; i++) {
-          temp.fromBufferAttribute(geo.attributes.position, geo.index.getX(i));
-          box.expandByPoint(temp);
-        }
-      });
+      const shown = mode === "parts" && (!isolation || part.name === isolation);
+      geometry
+        .get(part)!
+        .update(shown ? fine : 0, shown ? piece : "", shown ? fragment : 0);
     }
-    if (!box.isEmpty())
-      for (const x of [box.min.x, box.max.x])
-        for (const y of [box.min.y, box.max.y])
-          for (const z of [box.min.z, box.max.z])
-            pieceCorners.push(new T.Vector3(x, y, z));
+    showParts();
   }
-  function fitPoints(part: T.Object3D) {
-    return piece && part.name === isolation
-      ? pieceCorners
-      : partPoints.get(part)!;
+  function atmosphere() {
+    const sunset =
+      mode === "flight" || (mode === "walk" && location === "apron");
+    const onApron = sunset && mode === "walk";
+    apron.group.visible = onApron;
+    if (panorama) panorama.visible = mode === "walk" && !onApron;
+    scene.background = sunset
+      ? apron.sky.image
+        ? apron.sky
+        : new T.Color(0x899cac)
+      : null;
+    // Rotate the photographed sunset into the camera's opening sightline.
+    const yaw = -1.35;
+    scene.backgroundRotation.y = yaw;
+    scene.environmentRotation.y = sunset
+      ? yaw
+      : location === "hangar" && mode === "walk"
+        ? 1.85
+        : 0;
+    scene.backgroundIntensity = 0.88;
+    scene.environment = sunset
+      ? (apron.light ?? env.texture)
+      : mode === "walk"
+        ? (hdr ?? env.texture)
+        : env.texture;
+    scene.environmentIntensity = sunset ? 0.73 : 0.68;
+    renderer.toneMappingExposure = sunset ? 0.96 : 0.91;
+    light.color.setHex(sunset ? 0xffc28d : 0xffe6c6);
+    light.intensity = sunset ? 1.95 : 2;
+    light.position.set(sunset ? -36 : 45, sunset ? 17 : 80, sunset ? 59 : -30);
+    rim.color.setHex(sunset ? 0xa2c8ff : 0x9acaee);
+    rim.intensity = sunset ? 0.6 : 1.15;
+    scene.fog = sunset
+      ? new T.FogExp2(
+          mode === "flight" ? 0xc1b2a7 : 0x92949d,
+          mode === "flight" ? 0.000055 : 0.0025,
+        )
+      : null;
+    contact.visible = mode === "walk" && !onApron;
+    queue();
   }
-
   const headingDir = new T.Vector3(),
     chase = new T.Vector3();
   function showParts() {
@@ -213,27 +241,29 @@ export function createViewer(
     }
     aircraft?.updateMatrixWorld(true);
   }
-  function fitParts() {
+  function fitParts(keepAngle = false) {
     if (!aircraft) return;
     const box = new T.Box3();
     for (const part of parts)
       if (part.visible)
-        for (const v of fitPoints(part))
+        for (const v of geometry.get(part)!.corners)
           box.expandByPoint(temp.copy(v).add(part.position));
     if (box.isEmpty()) return;
     const center = box.getCenter(new T.Vector3()),
-      dir = new T.Vector3(
-        isolation.startsWith("fans") ? 2.3 : 0.73,
-        isolation.startsWith("fans") ? 0.15 : 0.55,
-        -1,
-      ).normalize();
+      dir = keepAngle
+        ? camera.position.clone().sub(controls.target).normalize()
+        : new T.Vector3(
+            isolation.startsWith("fans") ? 2.3 : 0.73,
+            isolation.startsWith("fans") ? 0.15 : 0.55,
+            -1,
+          ).normalize();
     const right = new T.Vector3().crossVectors(camera.up, dir).normalize(),
       up = new T.Vector3().crossVectors(dir, right);
     const tan = Math.tan(T.MathUtils.degToRad(camera.fov / 2));
-    let distance = piece ? 0.4 : 12;
+    let distance = fragment ? 0.1 : piece ? 0.4 : isolation ? 2 : 12;
     for (const part of parts)
       if (part.visible)
-        for (const v of fitPoints(part)) {
+        for (const v of geometry.get(part)!.corners) {
           const d = temp.copy(v).add(part.position).sub(center);
           distance = Math.max(
             distance,
@@ -252,7 +282,7 @@ export function createViewer(
   }
   function changeMode(value: typeof mode) {
     mode = value;
-    selectPiece("");
+
     move = undefined;
     last = 0;
     if (value === "flight" && !flight) {
@@ -266,18 +296,17 @@ export function createViewer(
         flight.reset();
       }
     }
-    scene.background = value === "flight" ? new T.Color(0xb4d8ec) : null;
-    scene.fog = value === "flight" ? new T.FogExp2(0xb4d8ec, 0.000085) : null;
-    camera.far = value === "flight" ? 68000 : 850;
-    camera.near = value === "parts" ? 0.04 : 0.25;
-    controls.minDistance = value === "parts" ? 0.35 : 3;
-    controls.maxPolarAngle = value === "parts" ? Math.PI : Math.PI * 0.57;
+
+    camera.far = value === "flight" ? 68000 : 2300;
+    camera.near = value === "parts" ? 0.008 : 0.25;
+    controls.minDistance = value === "parts" ? 0.08 : 3;
+    controls.maxPolarAngle = value === "parts" ? Math.PI : Math.PI * 0.5;
     camera.updateProjectionMatrix();
     controls.enabled = value !== "flight";
-    if (panorama) panorama.visible = value === "walk";
+    controls.enablePan = value !== "flight";
     grid.visible = value === "parts";
     shadow.visible = value === "walk";
-    contact.visible = value === "walk";
+    atmosphere();
     renderer.shadowMap.enabled = value === "walk";
     renderer.domElement.setAttribute(
       "aria-label",
@@ -286,7 +315,7 @@ export function createViewer(
         : "Airbus A350 exterior. Drag or use arrow keys to rotate. Scroll or pinch to zoom. Tour stops are also available below.",
     );
     aircraft?.rotation.set(0, 0, 0);
-    showParts();
+    layout();
     if (value === "parts") fitParts();
     else if (value === "walk") pose(selected, false);
     queue();
@@ -367,7 +396,7 @@ export function createViewer(
         .multiplyScalar(Math.max(1, 1.25 / camera.aspect))
         .add(target);
     } else {
-      const dir = new T.Vector3(0.84, 0.34, -1).normalize(),
+      const dir = new T.Vector3(0.78, 0.13, -1).normalize(),
         right = new T.Vector3()
           .crossVectors(new T.Vector3(0, 1, 0), dir)
           .normalize(),
@@ -405,15 +434,19 @@ export function createViewer(
     queue();
   }
   function resize() {
+    const panelWidth =
+      parseFloat(getComputedStyle(host).getPropertyValue("--reserve")) || 0;
     const nw = host.clientWidth,
       nh = host.clientHeight;
-    if (!nw || !nh || (w === nw && h === nh)) return;
+    if (!nw || !nh || (w === nw && h === nh && reserve === panelWidth)) return;
     w = nw;
     h = nh;
-    camera.aspect = w / h;
+    reserve = panelWidth;
+    const inset = Math.round(w * reserve);
+    camera.setViewOffset(w - inset, h, -inset, 0, w, h);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
-    if (mode === "parts") fitParts();
+    if (mode === "parts") fitParts(true);
     else if (mode === "walk") pose(selected, false);
     else queue();
   }
@@ -478,7 +511,8 @@ export function createViewer(
       let node: T.Object3D | null = hit.object;
       while (node && !parts.includes(node)) node = node.parent;
       if (node) {
-        let name = "";
+        let name = "",
+          id = 0;
         if (
           node.name === isolation &&
           hit.object instanceof T.Mesh &&
@@ -488,13 +522,20 @@ export function createViewer(
           const ranges: Record<string, [number, number]> =
             hit.object.geometry.userData.sourceRanges;
           name =
-            Object.keys(ranges).find(
-              (key) =>
-                index >= ranges[key][0] &&
-                index < ranges[key][0] + ranges[key][1],
-            ) ?? "";
+            Object.keys(ranges).find((key) => {
+              const [start, count] = ranges[key];
+              return index >= start && index < start + count;
+            }) ?? "";
+          if (name && name === piece) {
+            const runs: [number, number, number][] =
+              hit.object.geometry.userData.sourceFragments[name];
+            id =
+              runs.find(
+                ([, start, count]) => index >= start && index < start + count,
+              )?.[0] ?? 0;
+          }
         }
-        onPick(node.name, name);
+        onPick(node.name, name, id);
       }
     }
   });
@@ -542,6 +583,11 @@ export function createViewer(
             child.castShadow = child.visible;
             if (!child.visible) child.raycast = () => {};
             child.receiveShadow = true;
+            if (child.material.map)
+              child.material.map.anisotropy = Math.min(
+                8,
+                renderer.capabilities.getMaxAnisotropy(),
+              );
             const pos = child.geometry.attributes.position;
             // Exact extrema are used for registration; sparse samples keep slider updates cheap.
             child.geometry.computeBoundingBox();
@@ -553,9 +599,10 @@ export function createViewer(
               );
           }
         });
-        partPoints.set(part, samples);
+        geometry.set(part, indexAssembly(part));
         vertices.push(...samples);
       }
+      atmosphere();
       pose(selected, false);
       ready();
     },
@@ -575,20 +622,39 @@ export function createViewer(
         parts.find((part) => part.name === key)?.userData.sourceObjects ?? [];
       return names.filter((name) => !name.startsWith("fan2_"));
     },
-    isolate(key: string, name: string) {
-      isolation = key;
-      selectPiece(name);
-      showParts();
-      fitParts();
+    fragments(key: string, name: string) {
+      const part = parts.find((p) => p.name === key);
+      return part
+        ? [
+            ...(geometry.get(part)?.pieces.get(name)?.fragments.values() ?? []),
+          ].sort((a, b) => a.id - b.id)
+        : [];
     },
-    parts(amount: number, key: string, name: string) {
+    inspect(
+      key: string,
+      name: string,
+      id: number,
+      amount = spread,
+      detail = fine,
+    ) {
+      const keepAngle = isolation === key && piece === name && fragment === id;
+      isolation = key;
+      piece = name;
+      fragment = id;
       spread = amount;
-      const changed = isolation !== key || piece !== name;
-      isolation = key;
-      if (changed) selectPiece(name);
-      showParts();
-      fitParts();
+      fine = detail;
+      layout();
+      fitParts(keepAngle);
     },
+    environment(value: typeof location) {
+      if (value === "hangar" && !hangarRequested) {
+        hangarRequested = true;
+        loadHangar();
+      }
+      location = value;
+      atmosphere();
+    },
+    resize,
     command(key: string, down: boolean) {
       if (flight) {
         if (down) flight.keys.add(key);
@@ -631,6 +697,7 @@ export function createViewer(
       disposedHDR = true;
       window.removeEventListener("blur", clearFlight);
       hdr?.dispose();
+      apron.dispose();
       cancelAnimationFrame(frame);
       observer.disconnect();
       renderer.domElement.removeEventListener("webglcontextlost", failed);

@@ -119,3 +119,109 @@ test("ground contact stops the simulation until restarted", () => {
   advanceFlight(f, { pitch: 1, bank: 1, throttle: 1 }, 0.08);
   assert.deepEqual(f, snapshot);
 });
+
+test("every connected fragment covers complete source triangles without crossing UV or material seams", () => {
+  let total = 0;
+  for (const node of g.nodes) {
+    const ids = new Map();
+    for (const primitive of g.meshes[node.mesh].primitives) {
+      for (const [name, runs] of Object.entries(
+        primitive.extras.sourceFragments,
+      )) {
+        const [start, count] = primitive.extras.sourceRanges[name];
+        let cursor = start;
+        for (const [id, index, length] of runs) {
+          assert.equal(index, cursor);
+          assert.ok(id > 0 && length > 0 && length % 3 === 0);
+          cursor += length;
+          if (!name.startsWith("fan2_")) {
+            if (!ids.has(name)) ids.set(name, new Set());
+            ids.get(name).add(id);
+          }
+        }
+        assert.equal(cursor, start + count);
+      }
+    }
+    if (node.name.startsWith("fans"))
+      assert.equal([...ids.values()].find((set) => set.size > 1).size, 22);
+    if (node.name === "glass") assert.equal(ids.get("Windshield").size, 6);
+    total += [...ids.values()].reduce((sum, set) => sum + set.size, 0);
+  }
+  assert.equal(total, 823);
+});
+
+test("displaced fan blades retain their picking positions, bounds and original assembled vertices", async () => {
+  const {
+    BufferGeometry,
+    BufferAttribute,
+    Group,
+    Mesh,
+    MeshBasicMaterial,
+    DoubleSide,
+    Box3,
+    Raycaster,
+    Triangle,
+  } = await import("three");
+  const { indexAssembly } = await import("../src/fragments.ts");
+  const node = g.nodes.find((n) => n.name === "fansL"),
+    group = new Group();
+  const original = new Map();
+  for (const p of g.meshes[node.mesh].primitives) {
+    if (g.materials[p.material].alphaMode === "BLEND") continue;
+    const geometry = new BufferGeometry();
+    function data(id, ArrayType) {
+      const a = g.accessors[id],
+        v = g.bufferViews[a.bufferView];
+      const bytes = bin.subarray(v.byteOffset, v.byteOffset + v.byteLength);
+      return new ArrayType(Uint8Array.from(bytes).buffer);
+    }
+    const position = new BufferAttribute(
+      data(p.attributes.POSITION, Float32Array),
+      3,
+    );
+    geometry.setAttribute("position", position);
+    geometry.setIndex(new BufferAttribute(data(p.indices, Uint16Array), 1));
+    geometry.userData = p.extras;
+    original.set(geometry, position.array.slice());
+    group.add(new Mesh(geometry, new MeshBasicMaterial({ side: DoubleSide })));
+  }
+  const assembly = indexAssembly(group),
+    blade = assembly.pieces.get("fan_eng1").fragments.get(11);
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3(),
+    point = new Vector3(),
+    normal = new Vector3();
+  for (const fine of [0.25, 1]) {
+    assembly.update(fine, "fan_eng1", 11);
+    const box = new Box3().setFromPoints(assembly.corners);
+    const count = group.children.reduce(
+      (sum, m) => sum + m.geometry.drawRange.count,
+      0,
+    );
+    assert.equal(count, blade.triangles * 3);
+    const mesh = group.children.find((m) => m.geometry.drawRange.count);
+    const geo = mesh.geometry,
+      start = geo.drawRange.start,
+      positions = geo.attributes.position;
+    for (const [i, v] of [a, b, c].entries()) {
+      const index = geo.index.getX(start + i);
+      v.fromBufferAttribute(positions, index);
+      assert.ok(box.clone().expandByScalar(1e-5).containsPoint(v));
+      const reference = new Vector3()
+        .fromArray(original.get(geo), index * 3)
+        .addScaledVector(blade.offset, fine);
+      assert.ok(reference.distanceTo(v) < 2e-6);
+    }
+    new Triangle(a, b, c).getMidpoint(point);
+    Triangle.getNormal(a, b, c, normal);
+    const hit = new Raycaster(
+      point.clone().addScaledVector(normal, 0.01),
+      normal.negate(),
+    ).intersectObjects(group.children)[0];
+    assert.ok(hit && hit.point.distanceTo(point) < 0.011);
+  }
+  assembly.update(0, "", 0);
+  for (const [geo, initial] of original)
+    assert.deepEqual(geo.attributes.position.array, initial);
+});

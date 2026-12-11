@@ -75,3 +75,14 @@ export const assemblies: Record<string, Assembly> = {
     offset: [1, -13, 0],
   },
 };
+
+export function describeFragment(piece: string, id: number) {
+  const title = piece.startsWith("fan_eng")
+    ? "Fan blade"
+    : piece === "Windshield"
+      ? "Windshield pane"
+      : piece === "cabin.windows"
+        ? "Cabin window section"
+        : "Mesh section";
+  return title + " " + id;
+}

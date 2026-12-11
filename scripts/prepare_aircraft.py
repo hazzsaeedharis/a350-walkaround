@@ -18,6 +18,7 @@ doc = dict(
     bufferViews=[],
     textures=[],
     images=[],
+    extensionsUsed=["KHR_materials_clearcoat"],
 )
 blob = bytearray()
 
@@ -102,6 +103,24 @@ def assembly(name):
 materials = {}
 
 
+def connected_components(points, faces):
+    """Use the source vertex IDs, before UV seams or material splits duplicate vertices."""
+    parent = list(range(len(points)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for _, refs in faces:
+        anchor = root(refs[0][0])
+        for i, _, _ in refs[1:]:
+            parent[root(i)] = anchor
+    labels = {}
+    return [labels.setdefault(root(refs[0][0]), len(labels) + 1) for _, refs in faces]
+
+
 def material(name, texture, original):
     kind = "paint"
     if name in ["Windshield", "cabin.windows"]:
@@ -135,6 +154,13 @@ def material(name, texture, original):
             pbr["baseColorTexture"] = dict(index=textures[texture])
         materials[key] = len(doc["materials"])
         m = dict(name=kind, pbrMetallicRoughness=pbr, doubleSided=True)
+        if kind == "paint":
+            m["extensions"] = {
+                "KHR_materials_clearcoat": {
+                    "clearcoatFactor": 0.60,
+                    "clearcoatRoughnessFactor": 0.19,
+                }
+            }
         # The source simulator uses a translucent spinning-fan overlay. Keep it clear in the inspection pose.
         if overlay:
             pbr["baseColorFactor"][3] = 0
@@ -145,7 +171,15 @@ def material(name, texture, original):
 
 groups = defaultdict(
     lambda: defaultdict(
-        lambda: dict(vertices={}, pos=[], normal=[], uv=[], indices=[], ranges={})
+        lambda: dict(
+            vertices={},
+            pos=[],
+            normal=[],
+            uv=[],
+            indices=[],
+            ranges={},
+            fragments=defaultdict(list),
+        )
     )
 )
 names = defaultdict(set)
@@ -184,7 +218,11 @@ for block in ac.split("OBJECT poly")[1:]:
         for i, _, _ in refs:
             neighbors[i].append(normal)
     part = assembly(name)
-    for (mat, refs), normal in zip(faces, normals):
+    components = connected_components(points, faces)
+    for face in sorted(range(len(faces)), key=components.__getitem__):
+        mat, refs = faces[face]
+        normal = normals[face]
+        fragment = components[face]
         side = np.mean([points[i, 2] for i, _, _ in refs])
         lane = (
             ("L" if side < 0 else "R")
@@ -208,9 +246,13 @@ for block in ac.split("OBJECT poly")[1:]:
             ids.append(prim["vertices"][key])
         span = prim["ranges"].setdefault(name, [len(prim["indices"]), 0])
         assert sum(span) == len(prim["indices"])
+        runs = prim["fragments"][name]
+        if not runs or runs[-1][0] != fragment:
+            runs.append([fragment, len(prim["indices"]), 0])
         for j in range(1, len(ids) - 1):
             prim["indices"].extend([ids[0], ids[j], ids[j + 1]])
         span[1] = len(prim["indices"]) - span[0]
+        runs[-1][2] = len(prim["indices"]) - runs[-1][1]
 triangles = 0
 for node, prims in groups.items():
     primitives = []
@@ -229,7 +271,7 @@ for node, prims in groups.items():
                 attributes=attr,
                 material=mat,
                 indices=accessor(g["indices"], "<u2", "SCALAR", 5123),
-                extras=dict(sourceRanges=g["ranges"]),
+                extras=dict(sourceRanges=g["ranges"], sourceFragments=g["fragments"]),
             )
         )
         triangles += len(g["indices"]) // 3
